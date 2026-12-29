@@ -41,7 +41,7 @@ The action:
 
 ## Perl
 
-Caravan picks a project's perl from `CARAVAN_PERL`, then `.perl-version`, then the perl on `PATH`. A `.perl-version` naming a release Caravan doesn't have makes `caravan install` download it from [relocatable-perl](https://github.com/skaji/relocatable-perl). There are three ways to set this up in CI.
+Caravan picks a project's perl from `CARAVAN_PERL`, then `.perl-version`, then the perl on `PATH`. If the `.perl-version` file contains a version that isn't installed, `caravan install` downloads it from [relocatable-perl](https://github.com/skaji/relocatable-perl). There are three ways to set this up in CI.
 
 **Let Caravan choose** (no `perl-version`). It uses your `.perl-version`, downloading it if needed, or the runner's perl. To download a perl, `caravan install` asks GitHub's API for the list of relocatable-perl releases. Shared runners often hit the limit for anonymous requests, so give Caravan the job's token:
 
