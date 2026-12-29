@@ -1,0 +1,98 @@
+name: Setup Caravan
+description: Install Caravan, the Perl project and dependency manager, and cache its builds and downloads
+author: Tatsuhiko Miyagawa
+branding:
+  icon: package
+  color: blue
+
+inputs:
+  version:
+    description: Caravan version to install, such as 1.0.0, or "latest"
+    required: false
+    default: latest
+  checksum:
+    description: >-
+      Expected SHA-256 of this runner's release archive. The default is to check the archive
+      against the release's SHA256SUMS.
+    required: false
+    default: ""
+  github-token:
+    description: Token for the GitHub API request that resolves "latest" (it avoids the rate limit for unauthenticated requests)
+    required: false
+    default: ${{ github.token }}
+  perl-version:
+    description: >-
+      The perl Caravan uses. "system" means the perl on PATH (pair it with
+      shogo82148/actions-setup-perl). A version such as 5.42 is downloaded with
+      `caravan perl install` and put on PATH. Empty (the default) leaves the choice to Caravan:
+      CARAVAN_PERL, .perl-version, then the perl on PATH.
+    required: false
+    default: ""
+  working-directory:
+    description: The project directory, where .perl-version is looked up
+    required: false
+    default: .
+  cache:
+    description: Cache Caravan's builds and download cache between runs
+    required: false
+    default: "true"
+  cache-dependency-path:
+    description: Files whose hash goes in the cache key (a glob, one per line for several)
+    required: false
+    default: "**/cpanfile.snapshot"
+  cache-suffix:
+    description: Extra text at the end of the cache key
+    required: false
+    default: ""
+
+outputs:
+  caravan-version:
+    description: The installed Caravan version, such as 1.0.0
+    value: ${{ steps.install.outputs.version }}
+  caravan-path:
+    description: Path to the caravan binary
+    value: ${{ steps.install.outputs.path }}
+  perl-path:
+    description: Path to the perl Caravan will use, when it could be determined
+    value: ${{ steps.key.outputs.perl-path }}
+  cache-hit:
+    description: Whether the cache was restored from an exact key match
+    value: ${{ steps.cache.outputs.cache-hit || 'false' }}
+
+runs:
+  using: composite
+  steps:
+    - name: Install Caravan
+      id: install
+      shell: bash
+      env:
+        INPUT_VERSION: ${{ inputs.version }}
+        INPUT_CHECKSUM: ${{ inputs.checksum }}
+        GH_TOKEN: ${{ inputs.github-token }}
+      run: '"$GITHUB_ACTION_PATH/scripts/install.sh"'
+
+    - name: Set up perl
+      if: inputs.perl-version != ''
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        INPUT_PERL_VERSION: ${{ inputs.perl-version }}
+      run: '"$GITHUB_ACTION_PATH/scripts/perl.sh"'
+
+    - name: Compute the cache key
+      id: key
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        INPUT_CACHE_SUFFIX: ${{ inputs.cache-suffix }}
+        DEPS_HASH: ${{ inputs.cache == 'true' && hashFiles(inputs.cache-dependency-path) || '' }}
+      run: '"$GITHUB_ACTION_PATH/scripts/cache-key.sh"'
+
+    - name: Cache Caravan's builds and downloads
+      id: cache
+      if: inputs.cache == 'true'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.key.outputs.paths }}
+        key: ${{ steps.key.outputs.key }}
+        restore-keys: ${{ steps.key.outputs.restore-key }}

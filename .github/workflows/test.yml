@@ -1,0 +1,178 @@
+name: test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    name: ${{ matrix.os }}, caravan ${{ matrix.version }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, macos-15-intel]
+        version: [latest, 1.0.0]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: setup
+        uses: ./
+        with:
+          version: ${{ matrix.version }}
+          working-directory: test/fixture
+          cache-dependency-path: test/fixture/cpanfile.snapshot
+          cache-suffix: -${{ matrix.version }}
+      - name: outputs
+        env:
+          VERSION: ${{ steps.setup.outputs.caravan-version }}
+          CARAVAN_PATH: ${{ steps.setup.outputs.caravan-path }}
+          PERL_PATH: ${{ steps.setup.outputs.perl-path }}
+          CACHE_HIT: ${{ steps.setup.outputs.cache-hit }}
+        run: |
+          echo "caravan $VERSION at $CARAVAN_PATH, perl $PERL_PATH, cache-hit $CACHE_HIT"
+          [ "$(command -v caravan)" = "$CARAVAN_PATH" ]
+          [ "$(caravan --version)" = "caravan $VERSION" ]
+          if [ "${{ matrix.version }}" != latest ]; then [ "$VERSION" = "${{ matrix.version }}" ]; fi
+          [ -n "$PERL_PATH" ]
+      - name: install and test the fixture project
+        working-directory: test/fixture
+        run: caravan install --frozen && caravan exec prove -lr t
+
+  # a second job with the same key restores what the first one saved
+  cache-save:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./
+        with:
+          working-directory: test/fixture
+          cache-dependency-path: test/fixture/cpanfile.snapshot
+          cache-suffix: -run${{ github.run_id }}-${{ github.run_attempt }}
+      - working-directory: test/fixture
+        run: caravan install --frozen
+  cache-restore:
+    needs: cache-save
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: setup
+        uses: ./
+        with:
+          working-directory: test/fixture
+          cache-dependency-path: test/fixture/cpanfile.snapshot
+          cache-suffix: -run${{ github.run_id }}-${{ github.run_attempt }}
+      - run: '[ "${{ steps.setup.outputs.cache-hit }}" = true ]'
+      - working-directory: test/fixture
+        run: |
+          ls "$HOME/.caravan/builds"
+          caravan install --frozen && caravan exec prove -lr t
+
+  perl-version:
+    name: perl-version 5.42 on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: setup
+        uses: ./
+        with:
+          perl-version: "5.42"
+          working-directory: test/fixture
+          cache-dependency-path: test/fixture/cpanfile.snapshot
+      - working-directory: test/fixture
+        env:
+          PERL_PATH: ${{ steps.setup.outputs.perl-path }}
+        run: |
+          case $PERL_PATH in "$HOME"/.caravan/perls/*) ;; *) echo "perl-path is $PERL_PATH"; exit 1 ;; esac
+          [ "$(command -v perl)" = "$PERL_PATH" ]
+          caravan install --frozen
+          caravan exec perl -e 'die "perl $^V\n" unless $^V =~ /^v5\.42\./'
+          caravan exec prove -lr t
+
+  setup-perl:
+    name: actions-setup-perl 5.42.3 on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # a .perl-version naming a release relocatable-perl doesn't ship
+      - run: echo 5.42.3 > test/fixture/.perl-version
+      - uses: shogo82148/actions-setup-perl@5ea674d4659deeadfc66a192e90a239404c012f2 # v1.44.6
+        with:
+          perl-version: "5.42.3"
+      - id: setup
+        uses: ./
+        with:
+          perl-version: system
+          working-directory: test/fixture
+          cache-dependency-path: test/fixture/cpanfile.snapshot
+      - working-directory: test/fixture
+        env:
+          PERL_PATH: ${{ steps.setup.outputs.perl-path }}
+        run: |
+          [ "$CARAVAN_PERL" = system ]
+          [ "$PERL_PATH" = "$(command -v perl)" ]
+          caravan install --frozen
+          caravan exec perl -e 'die "perl $^V\n" unless $^V eq "v5.42.3"'
+          caravan exec prove -lr t
+
+  checksum:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: bad
+        continue-on-error: true
+        uses: ./
+        with:
+          version: 1.0.0
+          checksum: 0000000000000000000000000000000000000000000000000000000000000000
+          cache: false
+      - run: '[ "${{ steps.bad.outcome }}" = failure ]'
+      - id: good
+        uses: ./
+        with:
+          version: 1.0.0
+          checksum: 3d4f7857aeff49a948ae9c5687bb973c5b3e0bb8a38ca3dcea7bb0cfd010947f
+          cache: false
+      - run: '[ "${{ steps.good.outputs.cache-hit }}" = false ] && caravan --version'
+
+  bad-version:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: setup
+        continue-on-error: true
+        uses: ./
+        with:
+          version: 0.0.0
+          cache: false
+      - run: '[ "${{ steps.setup.outcome }}" = failure ]'
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: setup
+        continue-on-error: true
+        uses: ./
+        with:
+          cache: false
+      - shell: bash
+        run: '[ "${{ steps.setup.outcome }}" = failure ]'

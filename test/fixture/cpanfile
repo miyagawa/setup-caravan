@@ -1,0 +1,9 @@
+requires 'perl', '5.016';
+requires 'Try::Tiny', '0.31';
+requires 'Path::Tiny', '0.144';
+requires 'JSON::MaybeXS';
+requires 'Cpanel::JSON::XS';
+
+on test => sub {
+    requires 'Test2::V0';
+};
