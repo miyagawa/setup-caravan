@@ -93,6 +93,16 @@ The cache is saved when the job finishes. GitHub evicts caches that go unused fo
       xt/cpanfile.snapshot
 ```
 
+If the repository doesn't commit `cpanfile.snapshot`, as a CPAN module that tests against the newest releases might not, no file matches and the key never changes. The cache is then saved once and never updated. Hash the cpanfile instead, so the cache is saved again when the cpanfile changes:
+
+```yaml
+- uses: miyagawa/setup-caravan@v1
+  with:
+    cache-dependency-path: cpanfile
+```
+
+Until the cpanfile changes, each run rebuilds the dependency releases that came out after the cache was saved.
+
 ## Pinning
 
 `version: latest` follows new Caravan releases. To pin one and check the archive against a digest you recorded yourself:
