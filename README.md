@@ -72,7 +72,7 @@ This runs `caravan perl install 5.42`, sets `CARAVAN_PERL` to that perl and puts
     perl-version: system
 ```
 
-`system` sets `CARAVAN_PERL=system`, so Caravan uses the perl on `PATH` even when `.perl-version` names a version relocatable-perl doesn't ship. Caravan 1.0.1 and later use the perl on `PATH` without this when its version is exactly a full version pin such as `5.42.3`. You still need `system` for a short pin such as `5.42`, or when the perl on `PATH` is a different version from the pin.
+`system` sets `CARAVAN_PERL=system`, so Caravan uses the perl on `PATH` even when `.perl-version` names a version relocatable-perl doesn't ship. Caravan 1.0.1 and later use the perl on `PATH` without this when its version is exactly a full version pin such as `5.42.3`. A short pin such as `5.42` uses an installed 5.42 or downloads the newest relocatable-perl 5.42 build. Use `system` when you want the perl on `PATH` to serve a pin it doesn't match exactly, or on Caravan 1.0.0, to serve a full pin that relocatable-perl doesn't build.
 
 ## Caching
 
