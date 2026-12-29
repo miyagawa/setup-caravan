@@ -17,7 +17,7 @@ inputs:
     required: false
     default: ""
   github-token:
-    description: Token for the GitHub API request that resolves "latest" (it avoids the rate limit for unauthenticated requests)
+    description: Token for the GitHub API requests that resolve "latest" and list the perls perl-version can install (it avoids the rate limit for unauthenticated requests)
     required: false
     default: ${{ github.token }}
   perl-version:
@@ -77,6 +77,8 @@ runs:
       working-directory: ${{ inputs.working-directory }}
       env:
         INPUT_PERL_VERSION: ${{ inputs.perl-version }}
+        # caravan perl install asks GitHub's API for the list of relocatable-perl releases
+        CARAVAN_GITHUB_TOKEN: ${{ env.CARAVAN_GITHUB_TOKEN || inputs.github-token }}
       run: '"$GITHUB_ACTION_PATH/scripts/perl.sh"'
 
     - name: Compute the cache key

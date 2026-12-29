@@ -23,7 +23,7 @@ The action:
 |---|---|---|
 | `version` | `latest` | A Caravan release, such as `1.0.0`, or `latest`. |
 | `checksum` | | The expected SHA-256 of this runner's release archive (`caravan-<target>.tar.gz`). Without it, the archive is checked against the release's `SHA256SUMS`. |
-| `github-token` | `${{ github.token }}` | Token for the API request that resolves `latest`. |
+| `github-token` | `${{ github.token }}` | Token for the GitHub API requests that resolve `latest` and, with `perl-version`, list the perls Caravan can download. |
 | `perl-version` | | The perl Caravan uses: `system` for the perl on `PATH`, or a version such as `5.42` that `caravan perl install` downloads. Empty leaves the choice to Caravan. See [Perl](#perl). |
 | `working-directory` | `.` | The project directory, where `.perl-version` is looked up. |
 | `cache` | `true` | Whether to cache Caravan's builds and downloads. |
@@ -43,7 +43,13 @@ The action:
 
 Caravan picks a project's perl from `CARAVAN_PERL`, then `.perl-version`, then the perl on `PATH`. A `.perl-version` naming a release Caravan doesn't have makes `caravan install` download it from [relocatable-perl](https://github.com/skaji/relocatable-perl). There are three ways to set this up in CI.
 
-**Let Caravan choose** (no `perl-version`). It uses your `.perl-version`, downloading it if needed, or the runner's perl.
+**Let Caravan choose** (no `perl-version`). It uses your `.perl-version`, downloading it if needed, or the runner's perl. To download a perl, `caravan install` asks GitHub's API for the list of relocatable-perl releases. Shared runners often hit the limit for anonymous requests, so give Caravan the job's token:
+
+```yaml
+- run: caravan install --frozen
+  env:
+    CARAVAN_GITHUB_TOKEN: ${{ github.token }}
+```
 
 **Have Caravan download a perl:**
 
@@ -66,7 +72,7 @@ This runs `caravan perl install 5.42`, sets `CARAVAN_PERL` to that perl and puts
     perl-version: system
 ```
 
-`system` sets `CARAVAN_PERL=system`, so Caravan uses the perl on `PATH` even when `.perl-version` names a version relocatable-perl doesn't ship.
+`system` sets `CARAVAN_PERL=system`, so Caravan uses the perl on `PATH` even when `.perl-version` names a version relocatable-perl doesn't ship. Caravan 1.0.1 and later use the perl on `PATH` without this when its version is exactly a full version pin such as `5.42.3`. You still need `system` for a short pin such as `5.42`, or when the perl on `PATH` is a different version from the pin.
 
 ## Caching
 
